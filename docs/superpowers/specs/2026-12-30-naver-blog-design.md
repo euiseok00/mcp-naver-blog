@@ -38,6 +38,7 @@
 | 필요한 값 | `blogId`, `documentModel`, `mediaResources`, `populationParams`, `productApiVersion=v1`. `tokenId`는 없어도 됨 |
 | 열린 초안 읽기 | 성공. MAIN world에서 `SmartEditor._editors.blogpc001`의 `getDocumentData` |
 | 사진 컴포넌트를 새 글에 재사용 | 성공. `image`, `imageStrip` |
+| GIF(`image`), 동영상(`video`), 지도(`placesMap`)를 새 글에 재사용 | 성공. 새 글에서 셋 다 정상으로 보임. `mediaResources`는 비워도 됨 |
 | 백그라운드에서 사진을 받아 1024px JPEG로 축소 | 성공 |
 | 백그라운드에서 `GoBlogWrite.naver`로 `blogId` 찾기 | 성공 |
 | 백그라운드에서 임시저장 | **HTTP 403**. 글쓰기 탭 안에서 저장해야 한다 |
@@ -47,7 +48,6 @@
 ### 아직 모르는 것
 - Claude와 ChatGPT가 도구 결과로 받은 사진을 실제로 보는지, 결과 크기 제한은 얼마인지
 - 소제목, 인용, 구분선이 정상으로 저장되는지(공개된 다른 확장의 코드에서 구조만 확인)
-- GIF, 동영상, 지도를 새 글에 다시 넣을 수 있는지, 움직임과 재생이 유지되는지
 - `imageStrip` 외의 사진 묶음(`imageGroup` 등)이 재사용되는지
 
 ## 3. 접근 방식
@@ -155,7 +155,7 @@
 |---|---|---|
 | 문단 | `text` | 예 (확인됨) |
 | `[사진 N]` | 원본 사진 컴포넌트 | 예 (확인됨) |
-| `[사진 N]` (GIF, 동영상, 지도) | 원본 컴포넌트 | 시험 후 |
+| `[사진 N]` (GIF, 동영상, 지도) | 원본 컴포넌트 | 예 (확인됨) |
 | `##` 제목 | `sectionTitle` | 시험 후 |
 | 인용 | `quotation` | 시험 후 |
 | `---` | `horizontalLine` | 시험 후 |

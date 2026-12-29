@@ -68,7 +68,7 @@
 ```
 
 - [ ] **Step 2: 사용자가 저장하고 목록에서 불러와 확인한다.** 기대: 세 가지가 모두 에디터의 실제 서식으로 보인다. 안 보이는 것은 에디터에서 직접 만든 글을 **초안 읽기**로 읽어 구조를 맞추고 한 번 더 시험한다. 그래도 안 되면 1차 지원에서 뺀다.
-- [ ] **Step 3: GIF, 동영상, 지도를 시험한다.** 시험용 확장의 `초안 읽기`가 사진이 아닌 컴포넌트의 구조도 보여 주게 하고(20자 넘는 값은 가림), `사진 포함 새 글로 저장`이 동영상과 지도도 옮기게 한다. 사용자가 GIF 1개, 짧은 동영상 1개, 장소 1개를 넣은 초안으로 저장하고 확인한다.
+- [x] **Step 3: GIF, 동영상, 지도를 시험한다.** (2026-12-30 성공) 시험용 확장의 `초안 읽기`가 사진이 아닌 컴포넌트의 구조도 보여 주게 하고(20자 넘는 값은 가림), `사진 포함 새 글로 저장`이 동영상과 지도도 옮기게 한다. 사용자가 GIF 1개, 짧은 동영상 1개, 장소 1개를 넣은 초안으로 저장하고 확인한다.
   - 기대: 새 글에서 GIF가 움직이고, 동영상이 재생되고, 지도에 같은 장소가 나온다. 네이버의 동영상 처리(인코딩)가 끝난 뒤 시험한다.
   - GIF와 일반 사진을 구분할 값, 동영상과 지도의 실제 `@ctype`, 지도의 장소 이름·주소 필드를 기록한다. Task 5의 판별 규칙과 테스트 값을 이 결과로 고친다.
   - 동영상이 안 되면 `mediaResources.video`가 필요한지, 에디터가 직접 저장할 때 보내는 값과 비교한다. 그래도 안 되면 설계 문서 9장의 대안을 쓴다.
@@ -358,8 +358,9 @@ export function kindOf(slot)
 ```
 
 규칙:
-- `image`이거나 `images` 배열이 있거나 `video` 또는 지도(`placesMap`, Task 1에서 확인)면 번호를 붙이는 사진 자리(slot)다. `text`, `quotation`, `sectionTitle`은 글로 읽는다. `documentTitle`은 제목이다. `horizontalLine`은 버린다. 그 밖의 컴포넌트는 `skipped`로 센다.
+- `image`이거나 `images` 배열이 있거나 `video` 또는 지도(`placesMap`)면 번호를 붙이는 사진 자리(slot)다. `text`, `quotation`, `sectionTitle`은 글로 읽는다. `documentTitle`은 제목이다. `horizontalLine`은 버린다. 그 밖의 컴포넌트는 `skipped`로 센다.
 - 문단은 줄바꿈으로 잇고, 사진에 설명(`caption`)이 있으면 사진 바로 뒤의 글로 넣는다.
+- Task 1에서 확인한 판별 값: GIF는 `image`의 `format === 'animated'`, 동영상은 `@ctype: 'video'`, 지도는 `@ctype: 'placesMap'`이고 장소는 `places[].name`, `places[].address`다.
 - 동영상과 지도를 뺀 사진의 `src`가 `https://`로 시작하고 호스트가 `.pstatic.net`으로 끝나지 않으면 `UPLOADING`이다.
 - 허용 컴포넌트: `documentTitle`, `text`, `sectionTitle`, `quotation`, `horizontalLine`, `mcpPhoto`
 - 사진을 넣을 때 `SE-`로 시작하는 `id`는 모두 새 값으로 바꾼다.
