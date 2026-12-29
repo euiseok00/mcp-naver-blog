@@ -4,6 +4,8 @@ import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { parseContent, toDocumentModel } from './document.js';
 import { JOB_MAX, JobStore, LEASE_MS, isClaudeIp, jobRouter, toolCallGuard } from './jobs.js';
+import { blogIdOf, classifySave, fillPhotos, imagesOf, kindOf, labelOf, toDraft } from '../extension/core.js';
+import { saveJob } from '../extension/save.js';
 import { previewPage } from './preview.js';
 import { CONTENT_MAX, readDraft, writePost } from './tools.js';
 import { DRAFT_BYTES_MAX, DRAFT_MAX_AGE_MS, DRAFT_TTL_MS, DRAFT_TYPE, DraftStore, TOTAL_BYTES_MAX, draftRouter, parseDraft } from './drafts.js';
@@ -245,4 +247,104 @@ test('도구 호출 제한: 배치 거부, Claude 대역 구분', async () => {
   } finally {
     server.close();
   }
+});
+
+const p = (value: string) => ({ id: 'SE-p', nodes: [{ id: 'SE-n', value, '@ctype': 'textNode' }], '@ctype': 'paragraph' });
+const img = (over = {}) => ({ id: 'SE-old', '@ctype': 'image', src: 'https://blogfiles.pstatic.net/a.png', fileName: '홍길동.png', format: 'normal', caption: null, ...over });
+const naver = (...c: unknown[]) => ({ components: [{ '@ctype': 'documentTitle', title: [p('제목')] }, ...c] });
+const map = (...places: unknown[]) => ({ '@ctype': 'placesMap', places });
+
+test('확장: 초안 읽기', () => {
+  const strip = { id: 'SE-s', '@ctype': 'imageStrip', images: [img(), img({ format: 'animated' })] };
+  const d = toDraft(naver(strip, { '@ctype': 'text', value: [p('가'), p(''), p('나')] }, img({ caption: [p('설명')] }), { '@ctype': 'video' },
+    map({ name: '가게', address: '서울' }), { '@ctype': 'horizontalLine' }, { '@ctype': 'oglink' }));
+  assert.equal(d.title, '제목');
+  assert.deepEqual(d.blocks, [{ type: 'photo', n: 1 }, { type: 'text', text: '가\n\n나' }, { type: 'photo', n: 2 }, { type: 'text', text: '설명' },
+    { type: 'photo', n: 3 }, { type: 'photo', n: 4 }]);
+  assert.deepEqual(d.slots.map(kindOf), ['gif', 'photo', 'video', 'map']);
+  assert.equal(imagesOf(d.slots[0]).length, 2);
+  assert.equal(d.skipped, 1);
+  assert.doesNotMatch(JSON.stringify(d.blocks), /홍길동|pstatic/);
+  assert.equal(toDraft(naver(img({ src: 'blob:https://blog.naver.com/x' }))).errorCode, 'UPLOADING');
+  assert.equal(toDraft(naver({ '@ctype': 'text', value: [p('')] })).errorCode, 'EMPTY');
+});
+
+test('확장: 지도 이름', () => {
+  assert.equal(labelOf(map({ name: '가게', address: '서울' }, { name: '역' })), '가게, 서울\n역');
+  assert.equal(labelOf(map()), '장소 정보 없음');
+  assert.equal(labelOf(map({ name: '가'.repeat(600) }))!.length, 500);
+  assert.equal(labelOf(img()), undefined);
+});
+
+test('확장이 만든 초안을 서버가 받는다', () => {
+  const d = toDraft(naver({ '@ctype': 'text', value: [p('멘트')] }, img(), map({ name: '가게', address: '서울' })));
+  const photos = d.slots.map((slot: any, i: number) => ({ n: i + 1, kind: kindOf(slot), images: kindOf(slot) === 'map' ? null : [jpeg], label: labelOf(slot) }));
+  assert.ok(parse({ draftId: crypto.randomUUID(), title: d.title, blocks: d.blocks, photos, style: '' }));
+});
+
+test('확장: 사진 채우기', () => {
+  const model = toDocumentModel('제목', [{ type: 'text', lines: ['가'] }, { type: 'photo', n: 1 }]);
+  const slot = { id: 'SE-s', '@ctype': 'imageStrip', images: [img()] };
+  const out = fillPhotos(model, [slot], () => 'SE-new');
+  const last = out.document.components.at(-1);
+  assert.deepEqual([last['@ctype'], last.id, last.images[0].id, last.images[0].src], ['imageStrip', 'SE-new', 'SE-new', img().src]);
+  assert.equal(slot.id, 'SE-s'); // 원본은 그대로
+  assert.equal(fillPhotos(model, [], () => 'SE-new'), null);
+  assert.equal(fillPhotos({ document: { components: [{ '@ctype': 'script' }] } }, [], () => ''), null);
+  assert.equal(fillPhotos({}, [], () => ''), null);
+});
+
+test('확장: 저장 응답과 주소', () => {
+  assert.deepEqual(classifySave(200, '{"isSuccess":true,"result":{"logNo":1}}'), { ok: true, logNo: 1 });
+  for (const [s, b] of [[403, ''], [200, '{"isSuccess":false}'], [200, '<html>'], [200, 'null']] as const) {
+    assert.deepEqual(classifySave(s, b), { ok: false, errorCode: 'NAVER_REJECTED' });
+  }
+  assert.equal(blogIdOf('https://blog.naver.com/PostWriteForm.naver?blogId=my_id'), 'my_id');
+  assert.equal(blogIdOf('https://blog.naver.com/my_id/postwrite'), 'my_id');
+  assert.equal(blogIdOf('https://nid.naver.com/nidlogin.login?blogId=x'), undefined);
+});
+
+function deps(over = {}) {
+  const calls: string[] = [];
+  const log = (name: string, value?: unknown) => async () => { calls.push(name); return value; };
+  return { calls, d: {
+    draftId: 'd1', newId: () => 'SE-new',
+    loadDraft: log('load', { blogId: 'me', slots: [img()] }), openEditor: log('open', { blogId: 'me' }),
+    claim: log('claim', { draftId: 'd1', documentModel: toDocumentModel('제목', [{ type: 'photo', n: 1 }]) }),
+    post: log('post', { status: 200, body: '{"isSuccess":true,"result":{"logNo":7}}' }),
+    complete: log('complete'), release: log('release'), forgetDraft: log('forget'), ...over,
+  } };
+}
+
+test('저장: 성공 순서', async () => {
+  const { d, calls } = deps();
+  assert.deepEqual(await saveJob(d), { ok: true, logNo: 7 });
+  assert.deepEqual(calls, ['load', 'open', 'claim', 'post', 'complete', 'forget']);
+});
+
+test('저장: 실패 처리', async () => {
+  const cases: [object, string, string[]][] = [
+    [{ loadDraft: async () => undefined }, 'DRAFT_MISSING', []],
+    [{ openEditor: async () => null }, 'SESSION_EXPIRED', ['load']],
+    [{ openEditor: async () => ({ blogId: 'other' }) }, 'WRONG_ACCOUNT', ['load']],
+    [{ claim: async () => ({ errorCode: 'LINK_EXPIRED' }) }, 'LINK_EXPIRED', ['load', 'open']],
+    [{ claim: async () => ({ errorCode: 'IN_PROGRESS' }) }, 'IN_PROGRESS', ['load', 'open']],
+    [{ claim: async () => ({ draftId: 'other', documentModel: {} }) }, 'UNKNOWN', ['load', 'open', 'release']],
+    [{ loadDraft: async () => ({ blogId: 'me', slots: [] }) }, 'UNKNOWN', ['open', 'claim', 'release']],
+    [{ post: async () => ({ status: 403, body: '' }) }, 'NAVER_REJECTED', ['load', 'open', 'claim', 'release']],
+    // 요청이 갔는지 모르면 다시 저장할 수 있게 풀지 않는다
+    [{ post: async () => ({ lost: true }) }, 'RESULT_UNKNOWN', ['load', 'open', 'claim']],
+    [{ post: async () => { throw new Error('탭이 닫힘'); } }, 'RESULT_UNKNOWN', ['load', 'open', 'claim']],
+  ];
+  for (const [over, errorCode, expected] of cases) {
+    const { d, calls } = deps(over);
+    assert.deepEqual(await saveJob(d), { ok: false, errorCode });
+    assert.deepEqual(calls, expected, errorCode);
+  }
+});
+
+test('저장: 정리 호출이 실패해도 결과를 그대로 알린다', async () => {
+  const broken = async () => { throw new Error('x'); };
+  assert.equal((await saveJob(deps({ complete: broken, forgetDraft: broken }).d)).ok, true);
+  assert.equal((await saveJob(deps({ release: broken, post: async () => ({ status: 403, body: '' }) }).d) as any).errorCode, 'NAVER_REJECTED');
 });

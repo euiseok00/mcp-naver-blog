@@ -40,6 +40,7 @@
 | 사진 컴포넌트를 새 글에 재사용 | 성공. `image`, `imageStrip` |
 | GIF(`image`), 동영상(`video`), 지도(`placesMap`)를 새 글에 재사용 | 성공. 새 글에서 셋 다 정상으로 보임. `mediaResources`는 비워도 됨 |
 | 소제목(`sectionTitle`), 인용(`quotation`), 구분선(`horizontalLine`) 저장 | 성공 |
+| Claude와 ChatGPT가 도구 결과의 사진을 봄 | 성공. 1024px, 장당 약 210KB, 10장까지 내용과 숫자를 정확히 읽음 |
 | 백그라운드에서 사진을 받아 1024px JPEG로 축소 | 성공 |
 | 백그라운드에서 `GoBlogWrite.naver`로 `blogId` 찾기 | 성공 |
 | 백그라운드에서 임시저장 | **HTTP 403**. 글쓰기 탭 안에서 저장해야 한다 |
@@ -47,7 +48,6 @@
 사진 정보에는 원본 파일 이름(실명이 들어갈 수 있음)과 이미지 주소가 들어 있다.
 
 ### 아직 모르는 것
-- Claude와 ChatGPT가 도구 결과로 받은 사진을 실제로 보는지, 결과 크기 제한은 얼마인지
 - 동영상 대표 장면(`thumbnail.src`)을 확장이 내려받을 수 있는지
 - `imageStrip` 외의 사진 묶음(`imageGroup` 등)이 재사용되는지
 
