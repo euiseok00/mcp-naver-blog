@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import express from 'express';
+import type { AddressInfo } from 'node:net';
 import { parseContent, toDocumentModel } from './document.js';
+import { DRAFT_BYTES_MAX, DRAFT_MAX_AGE_MS, DRAFT_TTL_MS, DRAFT_TYPE, DraftStore, TOTAL_BYTES_MAX, draftRouter, parseDraft } from './drafts.js';
 
 test('본문: 지원하는 블록과 빠진 사진', () => {
   const r = parseContent('안녕\n\n반가워\n[사진 2]\n## 맛\n> 한 줄\n> 두 줄\n---\n끝', [1, 2]);
@@ -40,4 +43,71 @@ test('documentModel: 제목, 문단, 사진 자리', () => {
   assert.equal(f[1].title[0].nodes[0].value, '맛');
   assert.deepEqual([f[2]['@ctype'], f[2].source, f[2].value.length], ['quotation', null, 2]);
   assert.deepEqual([f[3]['@ctype'], f[3].layout], ['horizontalLine', 'default']);
+});
+
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString('base64');
+const draft = (over = {}) => ({ draftId: crypto.randomUUID(), title: '제목', style: '',
+  blocks: [{ type: 'text', text: '멘트' }, { type: 'photo', n: 1 }], photos: [{ n: 1, kind: 'photo', images: [jpeg] }], ...over });
+const parse = (d: unknown) => parseDraft(Buffer.from(JSON.stringify(d)));
+
+test('초안 검사', () => {
+  const photo = (over: object) => ({ photos: [{ n: 1, kind: 'photo', images: [jpeg], ...over }] });
+  for (const over of [{}, { title: '' }, photo({ images: null }), photo({ images: [jpeg, jpeg] }), photo({ kind: 'gif' }),
+    photo({ kind: 'video', images: null }), photo({ kind: 'video' }), photo({ kind: 'map', images: null, label: '가게, 서울' })]) {
+    assert.ok(parse(draft(over)), JSON.stringify(over));
+  }
+  for (const over of [
+    { fileName: '홍길동.png' }, photo({ src: 'https://x' }), photo({ kind: 'video', images: [jpeg, jpeg] }),
+    photo({ kind: 'map', images: null }), photo({ kind: 'map', label: 'x' }), photo({ label: 'x' }), photo({ n: 2 }),
+    photo({ images: [] }), photo({ images: ['PHN2Zz4='] }), photo({ images: [`${jpeg}"><script>`] }), photo({ images: Array(21).fill(jpeg) }),
+    { photos: [] }, { blocks: [{ type: 'text', text: '사진 없음' }] }, { blocks: [{ type: 'photo', n: 1 }, { type: 'photo', n: 1 }] },
+    { style: '가'.repeat(2001) }, { title: '가'.repeat(101) }, { draftId: 'x' },
+    { blocks: [{ type: 'text', text: '가'.repeat(15_000) }, { type: 'text', text: '가'.repeat(15_000) }, { type: 'photo', n: 1 }] },
+  ]) assert.equal(parse(draft(over)), undefined, JSON.stringify(over).slice(0, 80));
+  assert.equal(parseDraft(Buffer.from('{')), undefined);
+});
+
+test('초안 보관: 연장, 2시간 상한, 합계 상한, 삭제', () => {
+  let now = 0;
+  const s = new DraftStore(() => now);
+  const { code } = s.create(parse(draft())!, 1000)!;
+  assert.match(code, /^[\w-]{43}$/);
+  for (now = 0; now < DRAFT_MAX_AGE_MS; now += 20 * 60_000) assert.ok(s.use(code));
+  assert.equal(s.use(code), undefined);
+  assert.equal(s.create(parse(draft())!, TOTAL_BYTES_MAX + 1), undefined);
+  const again = s.create(parse(draft())!, TOTAL_BYTES_MAX)!; // 만료된 초안의 용량이 비워졌다
+  assert.equal(s.create(parse(draft())!, 1), undefined);
+  s.delete(again.code);
+  const last = s.create(parse(draft())!, TOTAL_BYTES_MAX)!;
+  // peek은 만료를 연장하지 않는다
+  now += DRAFT_TTL_MS - 1;
+  assert.ok(s.peek(last.code));
+  now += 1;
+  assert.equal(s.peek(last.code), undefined);
+});
+
+test('POST /api/drafts: 접수, 형식·크기·횟수 제한', async () => {
+  const store = new DraftStore();
+  // 실제 서버처럼 전역 JSON 파서(100KB) 뒤에 둔다
+  const server = express().use(express.json()).use(draftRouter(store)).listen(0);
+  try {
+    const send = (body: string, type = DRAFT_TYPE) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/drafts`,
+      { method: 'POST', headers: { 'Content-Type': type }, body });
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300_000)]).toString('base64');
+    const ok = await send(JSON.stringify(draft({ photos: [{ n: 1, kind: 'photo', images: [big] }] })));
+    assert.equal(ok.status, 201);
+    const { code, expiresAt } = await ok.json() as { code: string; expiresAt: number };
+    assert.ok(expiresAt > Date.now());
+    assert.equal(store.peek(code)?.title, '제목');
+
+    const wrongType = await send(JSON.stringify(draft()), 'application/json');
+    assert.deepEqual([wrongType.status, await wrongType.json()], [400, { errorCode: 'INVALID_INPUT' }]);
+    const tooBig = await send('x'.repeat(DRAFT_BYTES_MAX + 1));
+    assert.deepEqual([tooBig.status, await tooBig.json()], [413, { errorCode: 'TOO_LARGE' }]);
+    for (let i = 0; i < 2; i++) assert.equal((await send('{')).status, 400);
+    const limited = await send('{');
+    assert.deepEqual([limited.status, await limited.json()], [429, { errorCode: 'RATE_LIMITED' }]);
+  } finally {
+    server.close();
+  }
 });
