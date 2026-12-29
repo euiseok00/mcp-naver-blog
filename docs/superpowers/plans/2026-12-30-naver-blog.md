@@ -59,7 +59,7 @@
 **Interfaces:**
 - Produces: Task 2가 쓸, 네이버에서 확인된 컴포넌트 구조
 
-- [ ] **Step 1: 시험용 확장에 `서식 저장` 버튼을 추가하고 버전을 `0.0.4`로 올린다.** 소제목, 인용, 구분선 사이에 문단을 넣어 저장한다. 구조:
+- [x] **Step 1: 시험용 확장에 `서식 저장` 버튼을 추가하고 버전을 `0.0.4`로 올린다.** 소제목, 인용, 구분선 사이에 문단을 넣어 저장한다. 구조:
 
 ```js
 { id: seId(), layout: 'default', title: [paragraph('소제목')], '@ctype': 'sectionTitle' }
@@ -67,12 +67,12 @@
 { id: seId(), layout: 'default', '@ctype': 'horizontalLine' }
 ```
 
-- [ ] **Step 2: 사용자가 저장하고 목록에서 불러와 확인한다.** 기대: 세 가지가 모두 에디터의 실제 서식으로 보인다. 안 보이는 것은 에디터에서 직접 만든 글을 **초안 읽기**로 읽어 구조를 맞추고 한 번 더 시험한다. 그래도 안 되면 1차 지원에서 뺀다.
+- [x] **Step 2: 사용자가 저장하고 목록에서 불러와 확인한다.** (2026-12-30 성공) 기대: 세 가지가 모두 에디터의 실제 서식으로 보인다. 안 보이는 것은 에디터에서 직접 만든 글을 **초안 읽기**로 읽어 구조를 맞추고 한 번 더 시험한다. 그래도 안 되면 1차 지원에서 뺀다.
 - [x] **Step 3: GIF, 동영상, 지도를 시험한다.** (2026-12-30 성공) 시험용 확장의 `초안 읽기`가 사진이 아닌 컴포넌트의 구조도 보여 주게 하고(20자 넘는 값은 가림), `사진 포함 새 글로 저장`이 동영상과 지도도 옮기게 한다. 사용자가 GIF 1개, 짧은 동영상 1개, 장소 1개를 넣은 초안으로 저장하고 확인한다.
   - 기대: 새 글에서 GIF가 움직이고, 동영상이 재생되고, 지도에 같은 장소가 나온다. 네이버의 동영상 처리(인코딩)가 끝난 뒤 시험한다.
   - GIF와 일반 사진을 구분할 값, 동영상과 지도의 실제 `@ctype`, 지도의 장소 이름·주소 필드를 기록한다. Task 5의 판별 규칙과 테스트 값을 이 결과로 고친다.
   - 동영상이 안 되면 `mediaResources.video`가 필요한지, 에디터가 직접 저장할 때 보내는 값과 비교한다. 그래도 안 되면 설계 문서 9장의 대안을 쓴다.
-- [ ] **Step 4: 설계 문서의 "글 형식 변환" 표를 결과로 고치고 커밋한다.** `docs: 네이버 서식 시험 결과 반영`
+- [x] **Step 4: 설계 문서의 "글 형식 변환" 표를 결과로 고치고 커밋한다.** `docs: 네이버 서식 시험 결과 반영`
 
 ---
 
@@ -156,7 +156,7 @@ export interface Draft {
   title: string;                                   // 0~100자
   blocks: DraftBlock[];                            // 글 합계 20,000자
   photos: { n: number; kind: 'photo' | 'gif' | 'video' | 'map'; images: string[] | null; label?: string }[];
-  // base64 JPEG. 한 번호가 사진 묶음일 수 있다. gif는 첫 장면. video와 map은 항상 null, 그 밖의 null은 비공개
+  // base64 JPEG. 한 번호가 사진 묶음일 수 있다. gif는 첫 장면, video는 대표 장면 한 장(못 받으면 null). map은 항상 null. photo와 gif의 null은 비공개
   // label은 map에만 있고 필수다. "장소 이름, 주소" 1~500자
   style: string;                                   // 0~2,000자
 }
@@ -176,7 +176,7 @@ export function draftRouter(store: DraftStore): Router; // POST /api/drafts → 
 
 규칙:
 - `parseDraft`는 zod **strict** 객체로 검사한다. 모르는 필드(`fileName`, `src` 등)가 있으면 거부한다.
-- 사진 번호는 1부터 빈 번호 없이 이어지고, `blocks`의 photo와 `photos`가 하나씩 짝을 이뤄야 한다. 이미지는 base64이고 앞 3바이트가 `FF D8 FF`여야 한다. `video`나 `map`에 이미지가 있거나, `label`이 `map`이 아닌 곳에 있거나 `map`에 없으면 거부한다.
+- 사진 번호는 1부터 빈 번호 없이 이어지고, `blocks`의 photo와 `photos`가 하나씩 짝을 이뤄야 한다. 이미지는 base64이고 앞 3바이트가 `FF D8 FF`여야 한다. `video`에 이미지가 두 장 이상이거나, `map`에 이미지가 있거나, `label`이 `map`이 아닌 곳에 있거나 `map`에 없으면 거부한다.
 - 라우터는 `express.raw({ type: DRAFT_TYPE, limit: DRAFT_BYTES_MAX })`를 쓴다. IP별 분당 5회다.
 - 오류: 형식 400 `INVALID_INPUT`, 크기 413 `TOO_LARGE`, 합계 초과 503 `SERVER_BUSY`. 응답은 `{ errorCode }`이고 스택을 노출하지 않는다.
 
@@ -192,9 +192,10 @@ test('초안 검사', () => {
   assert.ok(parse(draft()));
   assert.ok(parse(draft({ photos: [{ n: 1, kind: 'photo', images: null }] })));
   assert.ok(parse(draft({ photos: [{ n: 1, kind: 'video', images: null }] })));
+  assert.ok(parse(draft({ photos: [{ n: 1, kind: 'video', images: [jpeg] }] })));
   assert.ok(parse(draft({ photos: [{ n: 1, kind: 'map', images: null, label: '가게, 서울' }] })));
   for (const over of [
-    { fileName: '홍길동.png' }, { photos: [{ n: 1, kind: 'photo', images: [jpeg], src: 'https://x' }] }, { photos: [{ n: 1, kind: 'video', images: [jpeg] }] }, { photos: [{ n: 1, kind: 'map', images: null }] },
+    { fileName: '홍길동.png' }, { photos: [{ n: 1, kind: 'photo', images: [jpeg], src: 'https://x' }] }, { photos: [{ n: 1, kind: 'video', images: [jpeg, jpeg] }] }, { photos: [{ n: 1, kind: 'map', images: null }] },
     { photos: [{ n: 1, kind: 'photo', images: [jpeg], label: 'x' }] }, { photos: [] },
     { photos: [{ n: 2, kind: 'photo', images: [jpeg] }] }, { photos: [{ n: 1, kind: 'photo', images: ['PHN2Zz4='] }] },
     { photos: [{ n: 1, kind: 'photo', images: Array(21).fill(jpeg) }] }, { style: '가'.repeat(2001) }, { title: '가'.repeat(101) },
@@ -260,7 +261,7 @@ export function registerTools(server: McpServer, drafts: DraftStore, jobs: JobSt
 - `jobs.ts`는 `mcp-tistory/src/jobs.ts`에서 lease, 토큰, CSP 헤더, `toolCallGuard`를 가져온다. Claude 공용 한도는 60으로 한다(글 하나에 도구를 두 번 부른다).
 - 작업의 만료는 초안의 만료와 같다. 그래서 `/d/:token`에서 초안을 `peek`으로 항상 찾을 수 있다.
 - 제목은 한 줄 1~100자, 본문은 1~10,000자다. SDK의 JSON 제한이 100KB이고 한글이 `\uXXXX`로 오면 글자당 6바이트라 더 늘리지 않는다.
-- `readDraft` 결과의 첫 항목은 제목, 순서대로 놓인 글과 `[사진 N]`, 말투 정리를 담은 텍스트다. 그 뒤 사진마다 `사진 N` 텍스트와 `{ type: 'image', data, mimeType: 'image/jpeg' }`를 넣는다. 묶음은 `사진 N (묶음 1/2)`, 비공개는 `사진 N: 내용 비공개`, GIF는 `사진 N (움직이는 GIF, 첫 장면만 보임)`, 동영상은 `사진 N: 동영상, 내용을 볼 수 없음`, 지도는 `사진 N: 지도, <label>`이다. 도구 설명에 "볼 수 없는 동영상의 내용은 지어내지 말고, 멘트가 없으면 사용자에게 묻는다. 지도는 적힌 장소 이름과 주소만 쓴다"를 넣는다.
+- `readDraft` 결과의 첫 항목은 제목, 순서대로 놓인 글과 `[사진 N]`, 말투 정리를 담은 텍스트다. 그 뒤 사진마다 `사진 N` 텍스트와 `{ type: 'image', data, mimeType: 'image/jpeg' }`를 넣는다. 묶음은 `사진 N (묶음 1/2)`, 비공개는 `사진 N: 내용 비공개`, GIF는 `사진 N (움직이는 GIF, 첫 장면만 보임)`, 동영상은 대표 장면이 있으면 `사진 N (동영상, 대표 장면만 보임)`, 없으면 `사진 N: 동영상, 내용을 볼 수 없음`, 지도는 `사진 N: 지도, <label>`이다. 도구 설명에 "볼 수 없는 동영상의 내용은 지어내지 말고, 멘트가 없으면 사용자에게 묻는다. 지도는 적힌 장소 이름과 주소만 쓴다"를 넣는다.
 - 미리보기는 글자를 모두 escape한다. 사진은 `data:` 이미지로, 비공개 사진은 `사진 N (AI에게 보여 주지 않음)`, 동영상은 `사진 N (동영상)`, 지도는 `사진 N (지도: <label>)` 상자로 그린다. 빠진 사진 번호와 "발행 전에 네이버의 AI 활용 표기를 확인하세요"를 보여 준다. 저장 버튼 자리는 `<div id="save-slot" role="status" aria-live="polite">`다.
 - 도구 설명에는 설계 문서 6장의 AI 지침 네 가지, 본문 표시 방법(Task 2의 규칙), "저장 완료라고 말하지 않는다"를 넣는다. `naver_write_post`는 `naver_read_draft`를 먼저 부르라고 적는다.
 - `index.ts`는 `mcp-tistory/src/index.ts`를 따른다.
@@ -432,7 +433,7 @@ export async function postDraft(model)      // ISOLATED world, 에디터 프레�
 - `readDocument`와 `postDraft`의 내용은 `naver-draft-spike/content.js`의 `openDocument`, `populationParams`, `saveDraft`를 옮긴다. `postDraft`는 응답을 못 받으면 `{ lost: true }`를 돌려준다.
 - 처음 열면 안내를 보여 주고 동의해야 쓸 수 있다: "네이버 공식 기능이 아닙니다. 네이버 정책에 따라 계정 이용이 제한될 수 있습니다. 보내기를 누르면 글과 선택한 사진이 서버를 거쳐 사용 중인 AI 서비스로 전달됩니다."
 - 글쓰기 화면이면 제목, 사진 미리보기와 체크박스, 말투 선택, `skipped`가 1 이상이면 "링크 카드·파일 등 N개는 새 글에서 빠집니다"를 보여 준다. 다른 화면이면 말투 관리만 보여 준다.
-- **AI에게 보내기** 순서: 사진 축소(시험 코드의 `shrinkPhoto`, 1024px, 품질 0.8), 체크를 끈 사진, 동영상, 지도는 `images: null`(지도는 `labelOf`를 함께 보내고, 동영상에는 체크박스 대신 "동영상은 AI가 볼 수 없으니 멘트를 적어 주세요"를 보여 준다), 서버로 전송, `draft:` 저장, `초안 <코드>로 네이버 블로그 글 써줘` 복사. 사진 하나라도 받지 못하면 보내지 않고 번호를 알린다. 24시간 지난 `draft:` 항목은 팝업을 열 때 지운다.
+- **AI에게 보내기** 순서: 사진 축소(시험 코드의 `shrinkPhoto`, 1024px, 품질 0.8), 체크를 끈 것과 지도는 `images: null`(지도는 `labelOf`를 함께 보낸다). 동영상은 `thumbnail.src`를 사진처럼 줄여 보내고, 못 받으면 `null`로 보낸다. 동영상 옆에는 "AI는 대표 장면만 볼 수 있습니다. 멘트를 적어 주세요"를 보여 준다, 서버로 전송, `draft:` 저장, `초안 <코드>로 네이버 블로그 글 써줘` 복사. 사진 하나라도 받지 못하면 보내지 않고 번호를 알린다. 24시간 지난 `draft:` 항목은 팝업을 열 때 지운다.
 - 복사가 실패하면 문구를 선택할 수 있는 글 상자로 보여 준다.
 - 말투는 이름 1~30자, 내용 1~2,000자, 최대 20개다. 추가, 수정, 삭제할 수 있다.
 - 모든 글은 `textContent`나 `value`로 넣는다. 입력에는 `<label>`을 붙인다.
