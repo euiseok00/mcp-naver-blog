@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { parseContent, toDocumentModel } from './document.js';
+import { JOB_MAX, JobStore, LEASE_MS, isClaudeIp, jobRouter, toolCallGuard } from './jobs.js';
+import { previewPage } from './preview.js';
+import { CONTENT_MAX, readDraft, writePost } from './tools.js';
 import { DRAFT_BYTES_MAX, DRAFT_MAX_AGE_MS, DRAFT_TTL_MS, DRAFT_TYPE, DraftStore, TOTAL_BYTES_MAX, draftRouter, parseDraft } from './drafts.js';
 
 test('본문: 지원하는 블록과 빠진 사진', () => {
@@ -107,6 +110,138 @@ test('POST /api/drafts: 접수, 형식·크기·횟수 제한', async () => {
     for (let i = 0; i < 2; i++) assert.equal((await send('{')).status, 400);
     const limited = await send('{');
     assert.deepEqual([limited.status, await limited.json()], [429, { errorCode: 'RATE_LIMITED' }]);
+  } finally {
+    server.close();
+  }
+});
+
+const url = new URL('https://x.test');
+function setup(over = {}) {
+  let now = 0;
+  const drafts = new DraftStore(() => now), jobs = new JobStore(drafts, () => now);
+  return { drafts, jobs, code: drafts.create(parse(draft(over))!, 10)!.code, tick: (ms: number) => { now += ms; } };
+}
+const tokenOf = (r: any) => r.url.split('/d/')[1];
+const only = (over: object) => ({ photos: [{ n: 1, kind: 'photo', images: [jpeg], ...over }] });
+
+test('초안 읽기: 종류별로 AI가 아는 것', () => {
+  const read = (over = {}) => { const a = setup(over); return readDraft(a.drafts, a.code).content; };
+  const image = { type: 'image', data: jpeg, mimeType: 'image/jpeg' };
+  const seen = read({ style: '~했어요 체' });
+  assert.match((seen[0] as any).text, /멘트[\s\S]*\[사진 1\]/);
+  assert.match((seen[0] as any).text, /~했어요 체/);
+  assert.deepEqual(seen.at(-1), image);
+  assert.match(JSON.stringify(read(only({ images: [jpeg, jpeg] }))), /사진 1 \(묶음 1\/2\)[\s\S]*사진 1 \(묶음 2\/2\)/);
+  assert.match(JSON.stringify(read(only({ kind: 'gif' }))), /움직이는 GIF, 첫 장면만 보임/);
+  const video = read(only({ kind: 'video' }));
+  assert.match(JSON.stringify(video), /동영상, 대표 장면만 보임/);
+  assert.deepEqual(video.at(-1), image);
+  for (const [over, text] of [
+    [{ images: null }, '사진 1: 내용 비공개'], [{ kind: 'video', images: null }, '사진 1: 동영상, 내용을 볼 수 없음'],
+    [{ kind: 'map', images: null, label: '가게, 서울' }, '사진 1: 지도, 가게, 서울'],
+  ] as const) {
+    const c = read(only(over));
+    assert.ok(c.every((x) => x.type === 'text') && JSON.stringify(c).includes(text), text);
+  }
+  assert.equal(readDraft(setup().drafts, 'x').isError, true);
+});
+
+test('글 올리기: 다시 써도 두 링크가 모두 열린다', () => {
+  const { drafts, jobs, code } = setup();
+  const one = writePost(drafts, jobs, url, code, '제목', '글\n[사진 1]');
+  const two = writePost(drafts, jobs, url, code, '제목', '짧은 글');
+  assert.deepEqual([(one as any).missingPhotos, (two as any).missingPhotos], [[], [1]]);
+  assert.ok(jobs.get(tokenOf(one)) && jobs.get(tokenOf(two)));
+  for (const [title, content] of [['', '글'], ['가\n나', '글'], ['가'.repeat(101), '글'], ['제목', ''], ['제목', '가'.repeat(CONTENT_MAX + 1)], ['제목', '**굵게**']]) {
+    assert.equal((writePost(drafts, jobs, url, code, title, content) as any).errorCode, 'INVALID_INPUT');
+  }
+  jobs.complete(tokenOf(one));
+  assert.equal(drafts.peek(code), undefined);
+  assert.equal(jobs.get(tokenOf(two)), undefined); // 저장된 초안으로 또 저장하지 않는다
+  assert.equal((writePost(drafts, jobs, url, code, '제목', '글') as any).errorCode, 'DRAFT_EXPIRED');
+});
+
+test('작업: 중복 저장 방지, 만료, 상한', () => {
+  const { drafts, jobs, code, tick } = setup();
+  const make = () => writePost(drafts, jobs, url, code, '제목', '글') as any;
+  const t = tokenOf(make());
+  assert.equal(typeof jobs.claim(t), 'object');
+  assert.equal(jobs.claim(t), 'busy');
+  jobs.release(t);
+  assert.equal(typeof jobs.claim(t), 'object');
+  tick(LEASE_MS);
+  assert.equal(typeof jobs.claim(t), 'object');
+  for (let i = 1; i < JOB_MAX; i++) make();
+  assert.equal(make().errorCode, 'SERVER_BUSY');
+  tick(DRAFT_TTL_MS);
+  assert.equal(jobs.get(t), undefined);
+});
+
+test('미리보기: 글자를 escape하고 볼 수 없는 것은 상자로 그린다', () => {
+  const page = (over: object, title: string, content: string) => {
+    const { drafts, jobs, code } = setup(over);
+    return previewPage(jobs.get(tokenOf(writePost(drafts, jobs, url, code, title, content)))!, drafts.peek(code)!);
+  };
+  const html = page({}, '<b>&', 'A < B\n[사진 1]\n## 소<제목\n> 인용\n---');
+  assert.match(html, /&lt;b&gt;&amp;/);
+  assert.match(html, /A &lt; B/);
+  assert.doesNotMatch(html, /<b>/);
+  assert.ok(html.includes(`src="data:image/jpeg;base64,${jpeg}"`));
+  assert.match(html, /<h2>소&lt;제목<\/h2>[\s\S]*<blockquote>[\s\S]*<hr>/);
+  assert.match(html, /id="save-slot"[^>]*data-draft-id="[0-9a-f-]{36}"/);
+  assert.match(html, /AI 활용 표기/);
+  assert.match(page(only({ images: null }), '제목', '[사진 1]'), /사진 1 \(AI에게 보여 주지 않음\)/);
+  assert.match(page(only({ kind: 'map', images: null, label: '가<게' }), '제목', '[사진 1]'), /사진 1 \(지도: 가&lt;게\)/);
+  assert.match(page({}, '제목', '글만'), /빠진 사진: 1/);
+});
+
+test('작업 API: 조회는 소비하지 않는다', async () => {
+  const { drafts, jobs, code } = setup();
+  const token = tokenOf(writePost(drafts, jobs, url, code, '제목', '글\n[사진 1]'));
+  const draftId = drafts.peek(code)!.draftId;
+  const server = express().use(jobRouter(jobs, drafts)).listen(0);
+  try {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = (action: string) => fetch(`${base}/api/jobs/${token}/${action}`, { method: 'POST' });
+    const view = await fetch(`${base}/d/${token}`);
+    assert.equal(view.status, 200);
+    assert.match(view.headers.get('content-security-policy')!, /default-src 'none'/);
+    assert.equal(view.headers.get('referrer-policy'), 'no-referrer');
+    const claimed = await (await post('claim')).json() as any;
+    assert.equal(claimed.draftId, draftId);
+    assert.deepEqual(claimed.documentModel.document.components.map((c: any) => c['@ctype']), ['documentTitle', 'text', 'mcpPhoto']);
+    const busy = await post('claim');
+    assert.deepEqual([busy.status, await busy.json()], [409, { errorCode: 'IN_PROGRESS' }]);
+    assert.equal((await post('release')).status, 204);
+    assert.equal((await post('claim')).status, 200);
+    assert.equal((await post('complete')).status, 204);
+    assert.equal((await post('claim')).status, 404);
+    assert.equal((await fetch(`${base}/d/${token}`)).status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test('만료된 초안과 작업은 요청이 없어도 지울 수 있다', () => {
+  const { drafts, jobs, code, tick } = setup();
+  writePost(drafts, jobs, url, code, '제목', '글');
+  tick(DRAFT_TTL_MS);
+  drafts.sweep();
+  jobs.sweep();
+  assert.deepEqual([(drafts as any).entries.size, (jobs as any).jobs.size], [0, 0]);
+});
+
+test('도구 호출 제한: 배치 거부, Claude 대역 구분', async () => {
+  assert.deepEqual(['160.79.106.129', '::ffff:160.79.106.129', '8.8.8.8', undefined].map((ip) => isClaudeIp(ip)), [true, true, false, false]);
+  const server = express().use(express.json()).post('/mcp', ...toolCallGuard(), (_req, res) => void res.json({})).listen(0);
+  try {
+    const call = (body: unknown) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.status);
+    assert.equal(await call([{ method: 'tools/call' }]), 400);
+    const codes = [];
+    for (let i = 0; i < 21; i++) codes.push(await call({ method: 'tools/call' }));
+    assert.deepEqual([codes[19], codes[20]], [200, 429]);
+    assert.equal(await call({ method: 'tools/list' }), 200);
   } finally {
     server.close();
   }

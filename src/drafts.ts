@@ -66,17 +66,19 @@ export class DraftStore {
 
   /** 전체 용량 상한을 넘으면 undefined */
   create(draft: Draft, bytes: number): { code: string; expiresAt: number } | undefined {
+    this.sweep();
     let total = bytes;
-    for (const [code, entry] of this.entries) {
-      if (entry.expiresAt <= this.now()) this.entries.delete(code);
-      else total += entry.bytes;
-    }
+    for (const entry of this.entries.values()) total += entry.bytes;
     if (total > TOTAL_BYTES_MAX) return undefined;
     const code = randomBytes(32).toString('base64url');
     const createdAt = this.now();
     const expiresAt = createdAt + DRAFT_TTL_MS;
     this.entries.set(code, { draft, bytes, createdAt, expiresAt });
     return { code, expiresAt };
+  }
+
+  sweep(): void {
+    for (const [code, entry] of this.entries) if (entry.expiresAt <= this.now()) this.entries.delete(code);
   }
 
   private entry(code: string): Entry | undefined {
