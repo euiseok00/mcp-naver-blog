@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>네이버 블로그 초안 도우미</title>
+<style>
+body{width:360px;margin:0;padding:14px;font:14px/1.5 sans-serif;color:#222}
+h1{font-size:15px;margin:0 0 8px}
+h2{font-size:14px;margin:0 0 6px}
+#style-area{margin-top:16px;padding-top:14px;border-top:1px solid #ddd}
+h2{margin-top:12px}
+label{display:block;margin:8px 0 2px;font-weight:600}
+input[type=text],textarea,select{width:100%;box-sizing:border-box;padding:6px;font:inherit;border:1px solid #888;border-radius:4px}
+textarea{resize:vertical}
+button{padding:7px 12px;font:inherit;border:1px solid #888;border-radius:4px;background:#fff;cursor:pointer}
+button.main{background:#1f5f46;border-color:#1f5f46;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+ul{list-style:none;margin:8px 0;padding:0}
+#photos{max-height:220px;overflow:auto}
+#photos li{display:flex;align-items:center;gap:8px;padding:4px 0}
+#photos label{display:flex;align-items:center;gap:8px;margin:0;font-weight:400}
+#photos img{width:44px;height:44px;object-fit:cover;background:#eee}
+#styles li{display:flex;align-items:center;gap:6px;padding:4px 0}
+#styles span{flex:1;overflow-wrap:anywhere}
+.note{color:#555;font-size:12px;margin:4px 0}
+[role=status]{margin:8px 0;white-space:pre-line}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<section id="notice" hidden>
+  <h1>사용 전 확인</h1>
+  <p>네이버 공식 기능이 아닙니다. 네이버 정책에 따라 계정 이용이 제한될 수 있습니다.</p>
+  <p>보내기를 누르면 글과 선택한 사진이 서버를 거쳐 사용 중인 AI 서비스로 전달됩니다.</p>
+  <button id="accept" class="main" type="button">확인하고 사용하기</button>
+</section>
+
+<section id="draft" hidden>
+  <h1>초안: <span id="draft-title"></span></h1>
+  <label for="style">말투</label>
+  <select id="style"></select>
+  <div id="photo-area">
+    <h2>AI에게 보여 줄 사진</h2>
+    <p class="note">체크를 끄면 AI가 내용을 볼 수 없습니다. 사진은 새 글에 그대로 들어갑니다.</p>
+    <ul id="photos"></ul>
+  </div>
+  <p id="skipped" class="note"></p>
+  <button id="send" class="main" type="button">AI에게 보내기</button>
+</section>
+<p id="status" role="status"></p>
+<div id="result" hidden>
+  <label for="prompt">채팅에 붙여넣을 문구 (30분 동안 유효)</label>
+  <textarea id="prompt" rows="3" readonly></textarea>
+</div>
+
+<section id="style-area" hidden>
+  <h1>말투 관리</h1>
+  <p class="note">1. 분석 문구를 채팅에 붙여넣고, 따라 쓰고 싶은 글 3~5개의 본문을 이어서 붙여넣으세요.<br>2. AI가 만든 말투 정리를 아래에 저장하세요.</p>
+  <button id="copy-analysis" type="button">말투 분석 문구 복사</button>
+  <form id="style-form">
+    <label for="style-name">이름</label>
+    <input id="style-name" type="text" maxlength="30" required placeholder="예: OO님 맛집 카테고리">
+    <label for="style-text">말투 정리</label>
+    <textarea id="style-text" rows="4" maxlength="2000" required></textarea>
+    <p><button id="style-save" class="main" type="submit">저장</button> <button id="style-cancel" type="button" hidden>수정 취소</button></p>
+  </form>
+  <ul id="styles"></ul>
+</section>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

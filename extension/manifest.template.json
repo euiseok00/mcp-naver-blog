@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "네이버 블로그 초안 도우미 (개발용)",
+  "version": "0.1.0",
+  "description": "네이버 블로그 초안을 Claude·ChatGPT에 넘기고, 완성된 글을 확인 후 임시저장합니다. 쿠키를 읽거나 전송하지 않습니다.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "permissions": ["scripting", "storage"],
+  "host_permissions": [
+    "https://blog.naver.com/*",
+    "https://*.pstatic.net/*",
+    "__SERVER_ORIGIN__/*"
+  ],
+  "action": { "default_popup": "popup.html" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    { "matches": ["__SERVER_ORIGIN__/d/*"], "js": ["preview.js"] }
+  ]
+}
