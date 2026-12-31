@@ -24,10 +24,13 @@ function showButton() {
     // 저장은 사용자의 실제 클릭으로만 시작한다
     if (!event.isTrusted) return;
     button.disabled = true;
+    button.ariaBusy = 'true';
     status.textContent = '네이버 글쓰기 탭을 열어 저장하고 있습니다. 탭을 닫지 마세요…';
     const result = await chrome.runtime.sendMessage({ kind: 'save', token, draftId: slot.dataset.draftId })
       .catch(() => null) ?? { errorCode: 'RESULT_UNKNOWN' };
+    button.ariaBusy = 'false';
     if (result.ok) {
+      slot.dataset.saved = '';
       slot.textContent = '임시저장했습니다. 네이버 글쓰기 탭의 임시저장 목록에서 글을 불러와 확인하고 발행하세요. 원래 초안은 그대로 있습니다.';
       return;
     }

@@ -4,68 +4,167 @@
 <meta charset="utf-8">
 <title>네이버 블로그 초안 도우미</title>
 <style>
-body{width:360px;margin:0;padding:14px;font:14px/1.5 sans-serif;color:#222}
-h1{font-size:15px;margin:0 0 8px}
-h2{font-size:14px;margin:0 0 6px}
-#style-area{margin-top:16px;padding-top:14px;border-top:1px solid #ddd}
-h2{margin-top:12px}
-label{display:block;margin:8px 0 2px;font-weight:600}
-input[type=text],textarea,select{width:100%;box-sizing:border-box;padding:6px;font:inherit;border:1px solid #888;border-radius:4px}
+/* 흰 글자를 올리는 초록은 읽기 쉽게 --deep, 장식은 밝은 --green */
+:root{--green:#03c75a;--deep:#00863b;--mint:#e6f9ee;--line:#e3e8e5;--ink:#1e2320;--sub:#5b655f}
+*{box-sizing:border-box}
+body{width:370px;margin:0;background:#f4f7f5;color:var(--ink);font:14px/1.55 "NanumSquare","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+header{padding:14px 16px 12px;background:#fff;border-top:4px solid var(--green)}
+header strong{font-size:17px;letter-spacing:-.3px}
+header strong span{color:var(--deep)}
+main{padding:12px}
+h1,h2{margin:0;font-size:15px;letter-spacing:-.2px}
+p{margin:4px 0}
+ul,ol{margin:0;padding:0;list-style:none}
+label{display:block;margin:10px 0 4px;font-weight:700}
+.note{color:var(--sub);font-size:12.5px}
+.card{margin-bottom:10px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:14px}
+input[type=text],textarea,select{width:100%;padding:9px 10px;font:inherit;color:inherit;background:#fff;border:1px solid #87918b;border-radius:9px}
 textarea{resize:vertical}
-button{padding:7px 12px;font:inherit;border:1px solid #888;border-radius:4px;background:#fff;cursor:pointer}
-button.main{background:#1f5f46;border-color:#1f5f46;color:#fff}
-button:disabled{opacity:.5;cursor:default}
-ul{list-style:none;margin:8px 0;padding:0}
-#photos{max-height:220px;overflow:auto}
-#photos li{display:flex;align-items:center;gap:8px;padding:4px 0}
-#photos label{display:flex;align-items:center;gap:8px;margin:0;font-weight:400}
-#photos img{width:44px;height:44px;object-fit:cover;background:#eee}
-#styles li{display:flex;align-items:center;gap:6px;padding:4px 0}
-#styles span{flex:1;overflow-wrap:anywhere}
-.note{color:#555;font-size:12px;margin:4px 0}
-[role=status]{margin:8px 0;white-space:pre-line}
+button{padding:8px 13px;font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1px solid #c5cec9;border-radius:9px;cursor:pointer;transition:transform .12s,background .15s,border-color .15s}
+button:hover{background:var(--mint);border-color:var(--green)}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.6;cursor:default;transform:none}
+button.main{width:100%;padding:11px;color:#fff;background:var(--deep);border-color:var(--deep)}
+button.main:hover{background:#00702f}
+button.small{padding:4px 10px;font-size:12.5px}
+:focus-visible{outline:3px solid #7fe0a9;outline-offset:1px}
+[aria-busy=true]::before{content:"";display:inline-block;width:13px;height:13px;margin-right:8px;vertical-align:-2px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+
+nav{display:flex;padding:0 16px;background:#fff;border-bottom:1px solid var(--line)}
+nav button{position:relative;flex:1;padding:10px 0;color:var(--sub);background:none;border:0;border-radius:0}
+nav button:hover{background:none;color:var(--ink)}
+nav button::after{content:"";position:absolute;inset:auto 0 -1px;height:3px;border-radius:3px;background:var(--green);transform:scaleX(0);transition:transform .22s}
+nav button[aria-pressed=true]{color:var(--deep)}
+nav button[aria-pressed=true]::after{transform:none}
+
+.step{position:relative;padding-left:50px;transition:border-color .2s,box-shadow .2s}
+.step::before{content:attr(data-n);position:absolute;left:14px;top:13px;width:25px;height:25px;border-radius:50%;background:#e8edea;color:var(--sub);font-weight:700;line-height:25px;text-align:center;transition:background .2s,color .2s}
+.step.now{border-color:var(--green);box-shadow:0 3px 12px #03c75a26}
+.step.now::before{background:var(--deep);color:#fff}
+.step.done::before{content:"✓";background:var(--mint);color:var(--deep);animation:pop .3s}
+.step button{margin-top:6px}
+#dots{display:flex;gap:6px;margin:10px 0 6px}
+#dots i{flex:1;height:7px;border-radius:7px;background:#e3e8e5;transition:background .25s}
+#dots i.on{background:var(--green);animation:pop .3s}
+#posts li{padding:3px 0;font-size:12.5px;overflow-wrap:anywhere}
+#posts li::before{content:"✓ ";color:var(--deep);font-weight:700}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+.count{padding:1px 9px;color:var(--deep);background:var(--mint);border-radius:20px;font-size:12.5px;font-weight:700}
+.group{margin:18px 4px 10px}
+.center{margin:8px 0 12px;text-align:center}
+#photos{max-height:290px;margin:8px -14px -14px;overflow:auto;border-top:1px solid var(--line)}
+#photos li{display:flex;align-items:center;gap:12px;padding:11px 14px}
+#photos li+li,#styles li+li{border-top:1px solid var(--line)}
+#photos p{margin:1px 0 0}
+.thumb{position:relative;flex:none;width:60px;height:60px;overflow:hidden;border-radius:10px;background:#e8edea}
+.thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.thumb i{position:absolute;left:0;top:0;min-width:20px;padding:0 5px;color:#fff;background:#1e2320cc;border-radius:0 0 8px;font:700 11.5px/19px sans-serif;text-align:center}
+.thumb.video::after,.thumb.map::after{position:absolute;inset:0;display:grid;place-items:center;font-size:22px}
+.thumb.video::after{content:"▶";color:#fff;text-shadow:0 1px 5px #000a}
+.thumb.map::after{content:"📍"}
+#draft-title{overflow-wrap:anywhere}
+#result{border-color:var(--green);background:var(--mint)}
+#result li{margin:5px 0}
+#styles{margin-top:6px}
+#styles li{display:flex;align-items:center;gap:6px;padding:9px 0}
+#styles li:last-child{padding-bottom:0}
+#styles span{flex:1;font-weight:700;overflow-wrap:anywhere}
+#status{position:sticky;bottom:10px;margin:0 12px 12px;padding:11px 14px;color:#fff;background:#1e2320;border-radius:11px;white-space:pre-line}
+#status:empty{position:absolute;padding:0;margin:0}
 [hidden]{display:none!important}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes pop{50%{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<section id="notice" hidden>
-  <h1>사용 전 확인</h1>
-  <p>네이버 공식 기능이 아닙니다. 네이버 정책에 따라 계정 이용이 제한될 수 있습니다.</p>
-  <p>보내기를 누르면 글과 선택한 사진이 서버를 거쳐 사용 중인 AI 서비스로 전달됩니다.</p>
-  <button id="accept" class="main" type="button">확인하고 사용하기</button>
-</section>
+<header><strong><span>블로그</span> 초안 도우미</strong></header>
 
-<section id="draft" hidden>
-  <h1>초안: <span id="draft-title"></span></h1>
-  <label for="style">말투</label>
-  <select id="style"></select>
-  <div id="photo-area">
-    <h2>AI에게 보여 줄 사진</h2>
-    <p class="note">체크를 끄면 AI가 내용을 볼 수 없습니다. 사진은 새 글에 그대로 들어갑니다.</p>
-    <ul id="photos"></ul>
-  </div>
-  <p id="skipped" class="note"></p>
-  <button id="send" class="main" type="button">AI에게 보내기</button>
-</section>
-<p id="status" role="status"></p>
-<div id="result" hidden>
-  <label for="prompt">채팅에 붙여넣을 문구 (30분 동안 유효)</label>
-  <textarea id="prompt" rows="3" readonly></textarea>
+<main id="notice" hidden>
+  <section class="card">
+    <h1>사용 전에 확인해 주세요</h1>
+    <p>네이버 공식 기능이 아닙니다. 네이버 정책에 따라 계정 이용이 제한될 수 있습니다.</p>
+    <p>보내기를 누르면 글과 사진, 영상의 대표 장면이 서버를 거쳐 사용 중인 AI 서비스로 전달됩니다.</p>
+    <button id="accept" class="main" type="button">확인하고 사용하기</button>
+  </section>
+</main>
+
+<div id="app" hidden>
+<nav>
+  <button id="tab-write" type="button" aria-pressed="true">글쓰기</button>
+  <button id="tab-style" type="button" aria-pressed="false">말투 만들기</button>
+</nav>
+
+<main id="write-area">
+  <section id="empty" class="card">
+    <h1>초안을 열어 주세요</h1>
+    <p id="empty-text">초안을 찾고 있어요…</p>
+  </section>
+  <section id="draft" hidden>
+    <div class="card">
+      <p class="note">지금 열린 초안</p>
+      <h1 id="draft-title"></h1>
+      <label for="style">어떤 말투로 쓸까요?</label>
+      <select id="style"></select>
+    </div>
+    <div id="photo-area" class="card">
+      <div class="row"><h2>AI가 참고할 사진·영상</h2><span id="photo-count" class="count"></span></div>
+      <p class="note">AI가 보고 글을 써요. 새 글에는 원본이 그대로 들어가요.</p>
+      <ul id="photos"></ul>
+    </div>
+    <p id="skipped" class="note"></p>
+    <button id="send" class="main" type="button">AI에게 보내기</button>
+    <p class="note center">글과 위 사진·영상 장면이 서버를 거쳐 AI 서비스로 전달돼요.</p>
+  </section>
+  <section id="result" class="card" hidden>
+    <h2>이제 이렇게 하세요</h2>
+    <ol>
+      <li><b>1.</b> Claude나 ChatGPT 채팅에 붙여넣고(Ctrl+V) 보내세요.</li>
+      <li><b>2.</b> AI가 준 미리보기 링크에서 글을 확인하세요.</li>
+      <li><b>3.</b> <b>네이버에 임시저장</b>을 누르고, 네이버에서 확인한 뒤 발행하세요.</li>
+    </ol>
+    <label for="prompt">붙여넣을 문구 (30분 동안 유효)</label>
+    <textarea id="prompt" rows="2" readonly></textarea>
+    <p id="unseen" class="note"></p>
+  </section>
+</main>
+
+<main id="style-area" hidden>
+  <section id="saved" class="card">
+    <h1>내 말투</h1>
+    <p class="note">글쓰기에서 골라 쓸 수 있어요.</p>
+    <ul id="styles"></ul>
+  </section>
+  <h1 class="group">새 말투 만들기</h1>
+  <section class="card step" data-n="1">
+    <h2>닮고 싶은 글 담기</h2>
+    <p class="note">네이버 블로그 글을 열고 버튼을 누르세요. 글을 바꿔 가며 3~5개 담아 주세요.</p>
+    <div id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="row"><span id="post-count" class="note"></span><button id="clear-posts" class="small" type="button" hidden>비우기</button></div>
+    <ul id="posts"></ul>
+    <button id="add-post" class="main" type="button">이 글 담기</button>
+    <p class="note">담은 글은 이 브라우저에만 있고, 브라우저를 닫으면 지워져요.</p>
+  </section>
+  <section class="card step" data-n="2">
+    <h2>AI에게 분석 맡기기</h2>
+    <p class="note">복사한 뒤 Claude나 ChatGPT 채팅에 붙여넣고(Ctrl+V) 보내세요.</p>
+    <button id="copy-analysis" class="main" type="button">담은 글과 분석 문구 복사</button>
+  </section>
+  <section class="card step" data-n="3">
+    <h2 id="save-title">AI 답변 저장하기</h2>
+    <form id="style-form">
+      <label for="style-text">AI가 만든 말투 정리</label>
+      <textarea id="style-text" rows="4" required placeholder="AI 답변을 여기에 붙여넣으세요"></textarea>
+      <label for="style-name">말투 이름</label>
+      <input id="style-name" type="text" maxlength="30" required placeholder="예: OO님 맛집 카테고리">
+      <button id="style-save" class="main" type="submit">저장</button>
+      <button id="style-cancel" type="button" hidden>수정 취소</button>
+    </form>
+  </section>
+</main>
 </div>
-
-<section id="style-area" hidden>
-  <h1>말투 관리</h1>
-  <p class="note">1. 분석 문구를 채팅에 붙여넣고, 따라 쓰고 싶은 글 3~5개의 본문을 이어서 붙여넣으세요.<br>2. AI가 만든 말투 정리를 아래에 저장하세요.</p>
-  <button id="copy-analysis" type="button">말투 분석 문구 복사</button>
-  <form id="style-form">
-    <label for="style-name">이름</label>
-    <input id="style-name" type="text" maxlength="30" required placeholder="예: OO님 맛집 카테고리">
-    <label for="style-text">말투 정리</label>
-    <textarea id="style-text" rows="4" maxlength="2000" required></textarea>
-    <p><button id="style-save" class="main" type="submit">저장</button> <button id="style-cancel" type="button" hidden>수정 취소</button></p>
-  </form>
-  <ul id="styles"></ul>
-</section>
+<p id="status" role="status"></p>
 <script type="module" src="popup.js"></script>
 </body>
 </html>

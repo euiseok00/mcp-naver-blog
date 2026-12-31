@@ -23,14 +23,19 @@ const WRITE_DESCRIPTION = `완성한 네이버 블로그 글을 미리보기 링
 - 볼 수 없는 사진이나 동영상의 내용은 지어내지 않는다. 옆에 멘트가 없으면 사용자에게 묻는다. 지도는 적힌 장소 이름과 주소만 쓴다.
 
 말투:
-- 말투 정리가 있으면 표현 방식(어미, 문장 길이, 구성, 이모지 습관)에만 쓴다. 말투 정리에 있는 사람, 경험, 예문을 글 내용으로 가져오지 않는다.
+- 말투 정리가 있으면 표현 방식(어미, 문장 길이, 이모지 습관)과 글의 구조(흐름, 사진 배치, 정렬, 빈 줄, 글자 강조, 소제목·인용구·구분선 사용)를 따른다. 반복 틀은 표시까지 그대로 쓰고 내용만 초안에 맞게 채운다. 틀 안의 [사진], [사진 묶음 3장], [동영상], [지도]는 초안의 [사진 N]으로 바꾸고, 맞는 것이 없거나 [스티커]이면 뺀다.
+- 제목은 말투 정리의 제목 틀을, 분량은 말투 정리의 글자 수를 참고한다. 초안의 내용이 적으면 지어내서 늘리지 말고 짧게 쓴다. 흐름에 있어도 초안에 내용이 없는 부분은 지어내지 말고 뺀다. 말투 정리에 있는 사람, 경험, 예문을 글 내용으로 가져오지 않는다.
 - 말투 정리가 없으면 초안 멘트의 말투를 따른다.
 
 본문 쓰는 법:
 - 일반 글로 쓴다. 줄바꿈과 빈 줄이 그대로 보인다.
 - 사진, GIF, 동영상, 지도는 넣을 자리에 [사진 1]처럼 한 줄에 따로 쓴다. 번호마다 한 번만 쓴다. 사용자가 빼라고 하지 않으면 모두 넣는다.
-- 소제목은 "## 소제목", 인용구는 "> 글", 구분선은 "---"만 쓸 수 있다.
-- 굵게(**), 표, 코드 블록, 링크 서식, HTML, #와 ###는 쓸 수 없다. 쓰면 INVALID_INPUT으로 거부된다.
+- 소제목은 "## 소제목", 인용구는 "> 글", 구분선은 "---"로 쓴다. 구분선 모양은 "--- 1"부터 "--- 7"까지 고를 수 있다.
+- 인용구 모양은 첫 줄에만 붙인다: "> [프레임] 글". 세로선, 말풍선, 밑줄, 포스트잇, 프레임이 있다. 인용구 안의 빈 줄은 ">"만 쓴다.
+- 정렬은 [가운데], [오른쪽], [왼쪽]을 한 줄에 따로 쓴다. 다음 정렬 표시까지 이어지고, 처음은 왼쪽이다.
+- 굵게, 글자 크기, 글자 색은 한 줄 안에서 {굵게|글}, {19|글}, {굵게 19 #ff0010|글}처럼 쓴다. 겹쳐 쓸 수 없다. 크기는 11, 13, 15, 16, 19, 24, 28, 30, 34, 38만 된다. 말투 정리나 사용자가 정한 것이 없으면 쓰지 않는다.
+- 본문 전체의 기본 크기와 색은 맨 앞에 [크기 16], [색 #555555]를 한 줄에 따로 쓴다. 소제목과 인용구에는 적용되지 않는다.
+- **, 표, 코드 블록, 링크 서식, HTML, #와 ###는 쓸 수 없다. 쓰면 INVALID_INPUT으로 거부된다.
 - 제목은 title에만 쓰고 본문에 반복하지 않는다. 태그는 사용자가 네이버에서 직접 넣으므로 쓰지 않는다.`;
 
 const EXPIRED = '초안이 만료되었거나 이미 저장되었습니다. 네이버 글쓰기 화면에서 확장 프로그램의 "AI에게 보내기"를 다시 누르고 새 코드를 붙여넣어 달라고 안내하세요.';
@@ -41,7 +46,7 @@ type Photo = Draft['photos'][number];
 function photoContent({ n, kind, images, label }: Photo): CallToolResult['content'] {
   const text = (value: string) => ({ type: 'text' as const, text: value });
   if (kind === 'map') return [text(`사진 ${n}: 지도, ${label}`)];
-  if (!images) return [text(`사진 ${n}: ${kind === 'video' ? '동영상, 내용을 볼 수 없음' : '내용 비공개'}`)];
+  if (!images) return [text(`사진 ${n}: ${kind === 'video' ? '동영상, ' : ''}내용을 볼 수 없음`)];
   const note = { photo: '', gif: '움직이는 GIF, 첫 장면만 보임', video: '동영상, 대표 장면만 보임', map: '' }[kind];
   return images.flatMap((data, i) => {
     const detail = [images.length > 1 ? `묶음 ${i + 1}/${images.length}` : '', note].filter(Boolean).join(', ');
@@ -54,7 +59,7 @@ export function readDraft(drafts: DraftStore, code: string): CallToolResult {
   if (!found) return { isError: true, content: [{ type: 'text', text: JSON.stringify({ ok: false, errorCode: 'DRAFT_EXPIRED', message: EXPIRED }) }] };
   const { title, blocks, photos, style } = found.draft;
   const body = blocks.map((b) => (b.type === 'text' ? b.text : `[사진 ${b.n}]`)).join('\n\n');
-  const text = `# 초안 제목\n${title || '(없음)'}\n\n# 초안 (사용자 메모, 순서대로)\n${body}\n\n# 말투 정리 (표현 방식에만 사용)\n${style || '(없음. 초안 멘트의 말투를 따른다)'}`;
+  const text = `# 초안 제목\n${title || '(없음)'}\n\n# 초안 (사용자 메모, 순서대로)\n${body}\n\n# 말투 정리 (표현 방식과 글 구조에만 사용)\n${style || '(없음. 초안 멘트의 말투를 따른다)'}`;
   return { content: [{ type: 'text', text }, ...photos.flatMap(photoContent)] };
 }
 

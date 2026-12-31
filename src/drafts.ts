@@ -37,7 +37,7 @@ const draftSchema = z.strictObject({
     z.strictObject({ type: z.literal('photo'), n: z.int() }),
   ])).min(1).max(1000),
   photos: z.array(photo),
-  style: z.string().max(2000),
+  style: z.string().max(4000),
 }).refine(({ blocks, photos }) => {
   const placed = blocks.flatMap((b) => (b.type === 'photo' ? [b.n] : []));
   return photos.every((p, i) => p.n === i + 1) &&

@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import { parseContent, toDocumentModel } from './document.js';
+import { parseContent, spansOf, toDocumentModel } from './document.js';
 import { JOB_MAX, JobStore, LEASE_MS, isClaudeIp, jobRouter, toolCallGuard } from './jobs.js';
-import { blogIdOf, classifySave, fillPhotos, imagesOf, kindOf, labelOf, toDraft } from '../extension/core.js';
+import { analysisPrompt, blogIdOf, classifySave, fillPhotos, fitWithin, imagesOf, kindOf, labelOf, toDraft } from '../extension/core.js';
 import { saveJob } from '../extension/save.js';
 import { previewPage } from './preview.js';
 import { CONTENT_MAX, readDraft, writePost } from './tools.js';
@@ -66,7 +66,7 @@ test('초안 검사', () => {
     photo({ kind: 'map', images: null }), photo({ kind: 'map', label: 'x' }), photo({ label: 'x' }), photo({ n: 2 }),
     photo({ images: [] }), photo({ images: ['PHN2Zz4='] }), photo({ images: [`${jpeg}"><script>`] }), photo({ images: Array(21).fill(jpeg) }),
     { photos: [] }, { blocks: [{ type: 'text', text: '사진 없음' }] }, { blocks: [{ type: 'photo', n: 1 }, { type: 'photo', n: 1 }] },
-    { style: '가'.repeat(2001) }, { title: '가'.repeat(101) }, { draftId: 'x' },
+    { style: '가'.repeat(4001) }, { title: '가'.repeat(101) }, { draftId: 'x' },
     { blocks: [{ type: 'text', text: '가'.repeat(15_000) }, { type: 'text', text: '가'.repeat(15_000) }, { type: 'photo', n: 1 }] },
   ]) assert.equal(parse(draft(over)), undefined, JSON.stringify(over).slice(0, 80));
   assert.equal(parseDraft(Buffer.from('{')), undefined);
@@ -139,7 +139,7 @@ test('초안 읽기: 종류별로 AI가 아는 것', () => {
   assert.match(JSON.stringify(video), /동영상, 대표 장면만 보임/);
   assert.deepEqual(video.at(-1), image);
   for (const [over, text] of [
-    [{ images: null }, '사진 1: 내용 비공개'], [{ kind: 'video', images: null }, '사진 1: 동영상, 내용을 볼 수 없음'],
+    [{ images: null }, '사진 1: 내용을 볼 수 없음'], [{ kind: 'video', images: null }, '사진 1: 동영상, 내용을 볼 수 없음'],
     [{ kind: 'map', images: null, label: '가게, 서울' }, '사진 1: 지도, 가게, 서울'],
   ] as const) {
     const c = read(only(over));
@@ -190,11 +190,12 @@ test('미리보기: 글자를 escape하고 볼 수 없는 것은 상자로 그�
   assert.doesNotMatch(html, /<b>/);
   assert.ok(html.includes(`src="data:image/jpeg;base64,${jpeg}"`));
   assert.match(html, /<h2>소&lt;제목<\/h2>[\s\S]*<blockquote>[\s\S]*<hr>/);
+  assert.match(page({}, '제목', '{굵게 19 #ff0010|A < B}'), /<span style="font-weight:700;font-size:19px;color:#ff0010">A &lt; B<\/span>/);
   assert.match(html, /id="save-slot"[^>]*data-draft-id="[0-9a-f-]{36}"/);
   assert.match(html, /AI 활용 표기/);
-  assert.match(page(only({ images: null }), '제목', '[사진 1]'), /사진 1 \(AI에게 보여 주지 않음\)/);
+  assert.match(page(only({ images: null }), '제목', '[사진 1]'), /사진 1 \(AI가 보지 못함\)/);
   assert.match(page(only({ kind: 'map', images: null, label: '가<게' }), '제목', '[사진 1]'), /사진 1 \(지도: 가&lt;게\)/);
-  assert.match(page({}, '제목', '글만'), /빠진 사진: 1/);
+  assert.match(page({}, '제목', '글만'), /빠진 사진·영상: 1번/);
 });
 
 test('작업 API: 조회는 소비하지 않는다', async () => {
@@ -267,6 +268,46 @@ test('확장: 초안 읽기', () => {
   assert.doesNotMatch(JSON.stringify(d.blocks), /홍길동|pstatic/);
   assert.equal(toDraft(naver(img({ src: 'blob:https://blog.naver.com/x' }))).errorCode, 'UPLOADING');
   assert.equal(toDraft(naver({ '@ctype': 'text', value: [p('')] })).errorCode, 'EMPTY');
+});
+
+test('본문: 정렬과 인용구·구분선 모양', () => {
+  const r = parseContent('가\n\n[가운데]\n나\n> [프레임] OPEN\n>\n> 월-금\n--- 3\n[왼쪽]\n## 끝\n> [모름] 글', []);
+  assert.deepEqual(r, { ok: true, missing: [], blocks: [
+    { type: 'text', lines: ['가', ''] }, { type: 'text', lines: ['나'], align: 'center' },
+    { type: 'quote', lines: ['OPEN', '', '월-금'], align: 'center', layout: 'quotation_corner' }, { type: 'divider', layout: 'line3' },
+    { type: 'heading', text: '끝' }, { type: 'quote', lines: ['[모름] 글'] },
+  ] });
+  const c: any[] = toDocumentModel('제목', r.ok ? r.blocks : []).document.components;
+  assert.deepEqual([c[1].value[0].style, c[2].value[0].style.align, c[3].layout, c[3].value[2].style.align, c[4].layout, c[6].layout],
+    [undefined, 'center', 'quotation_corner', 'center', 'line3', 'default']);
+});
+
+test('본문: 굵게, 글자 크기, 글자 색', () => {
+  assert.deepEqual(spansOf('가{굵게 19 #FF0010|나}{다|라}'), [{ text: '가' }, { text: '나', bold: true, size: 19, color: '#ff0010' }, { text: '{다|라}' }]);
+  assert.deepEqual(spansOf(''), [{ text: '' }]);
+  const r = parseContent('[크기 16]\n[색 #555555]\n가{굵게 #ff0010|나}\n\n다\n## 라\n> {굵게|OPEN}', []);
+  assert.deepEqual(r, { ok: true, missing: [], blocks: [
+    { type: 'text', lines: ['{16 #555555|가}{굵게 16 #ff0010|나}', '', '{16 #555555|다}'] }, { type: 'heading', text: '라' }, { type: 'quote', lines: ['{굵게|OPEN}'] },
+  ] });
+  const c: any[] = toDocumentModel('{굵게|제목}', r.ok ? r.blocks : []).document.components;
+  assert.equal(c[0].title[0].nodes[0].value, '{굵게|제목}'); // 제목에는 글자 모양을 쓰지 않는다
+  const [first, second] = c[1].value[0].nodes;
+  assert.deepEqual([first.value, first.style], ['가', { fontSizeCode: 'fs16', fontColor: '#555555', '@ctype': 'nodeStyle' }]);
+  assert.deepEqual([second.value, second.style], ['나', { bold: true, fontSizeCode: 'fs16', fontColor: '#ff0010', '@ctype': 'nodeStyle' }]);
+  assert.equal(c[1].value[1].nodes[0].style, undefined);
+  for (const bad of ['{17|가}', '[크기 99]\n가', '{굵게|가', '{굵게|가{19|나}}', '[사진]', '[사진 묶음 3장]', '[스티커]']) assert.equal(parseContent(bad, []).ok, false, bad);
+});
+
+test('확장: AI에게 보여 줄 양 제한', () => {
+  assert.deepEqual(fitWithin([12, 0, 9, 8, 1], 20), [true, true, false, true, false]);
+});
+
+test('확장: 말투 분석 문구', () => {
+  const filled = analysisPrompt([{ title: '맛집', text: '본문1', chars: 1200, photos: 8 }, { title: '카페', text: '본문2', chars: 3 }]);
+  assert.match(filled, /글 1: 맛집 \(1200자, 사진 8장\) =====\n본문1\n\n===== 글 2: 카페 \(3자\) =====\n본문2/);
+  assert.doesNotMatch(filled, /"끝"/);
+  assert.match(filled, /글의 흐름[\s\S]*반복 틀/);
+  assert.match(analysisPrompt([]), /"끝"이라고 할게/);
 });
 
 test('확장: 지도 이름', () => {
